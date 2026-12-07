@@ -1,0 +1,13 @@
+{
+  "name": "chrono-ledger",
+  "version": "1.0.0",
+  "description": "ChronoLedger - Lightweight time tracker with weekly goals and infinite carryover",
+  "main": "backend/server.js",
+  "scripts": {
+    "start": "node backend/server.js"
+  },
+  "dependencies": {
+    "better-sqlite3": "^9.6.0",
+    "express": "^4.21.2"
+  }
+}

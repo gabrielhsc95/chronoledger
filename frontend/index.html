@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ChronoLedger — Weekly View</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body data-page="weekly">
+  <div class="container">
+    <header class="site-header">
+      <a href="/index.html" class="brand">
+        <span class="brand-mark"></span>
+        <span>ChronoLedger</span>
+      </a>
+      <nav class="nav-links">
+        <a href="/index.html" class="nav-link active">Weekly</a>
+        <a href="/month.html" class="nav-link">Monthly</a>
+        <a href="/settings.html" class="nav-link">Settings</a>
+      </nav>
+    </header>
+
+    <div class="period-bar">
+      <button type="button" id="prev-week-btn" class="btn btn-secondary btn-sm">&larr; Prev</button>
+      <div class="period-title-wrap">
+        <div id="week-heading" class="period-title">Loading...</div>
+        <div id="week-dates" class="period-subtitle"></div>
+      </div>
+      <div class="period-actions">
+        <button type="button" id="today-week-btn" class="btn btn-secondary btn-sm" style="display: none;">Current</button>
+        <button type="button" id="next-week-btn" class="btn btn-secondary btn-sm">Next &rarr;</button>
+      </div>
+    </div>
+
+    <!-- Dashboard (Progress Bars) -->
+    <section class="section">
+      <div class="section-header">
+        <h2 class="section-title">Weekly Goals &amp; Carryover</h2>
+      </div>
+      <div id="dashboard-projects" class="projects-grid">
+        <div class="card empty-state">Loading projects...</div>
+      </div>
+    </section>
+
+    <!-- Persistent Time Entry Form -->
+    <section class="section">
+      <div class="section-header">
+        <h2 class="section-title">Log Time</h2>
+      </div>
+      <div class="card">
+        <form id="time-entry-form">
+          <div class="form-grid">
+            <div class="form-group">
+              <label for="entry-project">Project *</label>
+              <select id="entry-project" name="project_id" required>
+                <option value="">Select a project...</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="entry-notes">Notes <span class="label-hint">(optional)</span></label>
+              <input type="text" id="entry-notes" name="notes" placeholder="What did you work on?" />
+            </div>
+            <div class="form-group">
+              <label for="entry-start">Start Time *</label>
+              <input type="datetime-local" id="entry-start" name="start_time" step="300" data-placeholder="Select start time..." required />
+            </div>
+            <div class="form-group">
+              <label for="entry-end">End Time <span class="label-hint">(blank = now)</span></label>
+              <input type="datetime-local" id="entry-end" name="end_time" step="300" data-placeholder="Now (rounded to 5m)" />
+            </div>
+          </div>
+          <div class="form-actions">
+            <button type="submit" class="btn btn-primary">Save Entry</button>
+          </div>
+          <div id="entry-status" class="status-msg" role="status"></div>
+        </form>
+      </div>
+    </section>
+
+    <!-- Weekly Log -->
+    <section class="section">
+      <div class="section-header">
+        <h2 class="section-title">Weekly Log</h2>
+        <span id="weekly-total-label" class="period-subtitle"></span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Start&ndash;End</th>
+              <th>Project &amp; Notes</th>
+              <th>Duration</th>
+            </tr>
+          </thead>
+          <tbody id="weekly-log-body">
+            <tr>
+              <td colspan="4" class="empty-state">Loading entries...</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

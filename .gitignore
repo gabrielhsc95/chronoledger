@@ -1,0 +1,10 @@
+node_modules/
+backend/node_modules/
+data/
+*.sqlite
+*.sqlite-*
+.env
+.env.*
+!.env.example
+__pycache__/
+*.py[cod]

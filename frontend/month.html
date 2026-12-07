@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ChronoLedger — Monthly View</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body data-page="monthly">
+  <div class="container">
+    <header class="site-header">
+      <a href="/index.html" class="brand">
+        <span class="brand-mark"></span>
+        <span>ChronoLedger</span>
+      </a>
+      <nav class="nav-links">
+        <a href="/index.html" class="nav-link">Weekly</a>
+        <a href="/month.html" class="nav-link active">Monthly</a>
+        <a href="/settings.html" class="nav-link">Settings</a>
+      </nav>
+    </header>
+
+    <div class="period-bar">
+      <button type="button" id="prev-month-btn" class="btn btn-secondary btn-sm">&larr; Prev</button>
+      <div class="period-title-wrap">
+        <div id="month-heading" class="period-title">Loading...</div>
+        <div id="month-subtitle" class="period-subtitle"></div>
+      </div>
+      <div class="period-actions">
+        <button type="button" id="today-month-btn" class="btn btn-secondary btn-sm" style="display: none;">Current</button>
+        <button type="button" id="next-month-btn" class="btn btn-secondary btn-sm">Next &rarr;</button>
+      </div>
+    </div>
+
+    <!-- Monthly Calendar Grid -->
+    <section class="section">
+      <div class="section-header">
+        <h2 class="section-title">Calendar (Sun &ndash; Sat)</h2>
+      </div>
+      <div class="calendar-card">
+        <div class="calendar-weekdays">
+          <div class="calendar-weekday">Sun</div>
+          <div class="calendar-weekday">Mon</div>
+          <div class="calendar-weekday">Tue</div>
+          <div class="calendar-weekday">Wed</div>
+          <div class="calendar-weekday">Thu</div>
+          <div class="calendar-weekday">Fri</div>
+          <div class="calendar-weekday">Sat</div>
+        </div>
+        <div id="calendar-grid" class="calendar-grid"></div>
+      </div>
+    </section>
+
+    <!-- Monthly Summary -->
+    <section class="section">
+      <div class="section-header">
+        <h2 class="section-title">Monthly Approximation Summary</h2>
+        <span id="month-formula-note" class="period-subtitle"></span>
+      </div>
+      <div id="monthly-projects" class="projects-grid">
+        <div class="card empty-state">Loading monthly summary...</div>
+      </div>
+    </section>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

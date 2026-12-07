@@ -1,0 +1,14 @@
+node_modules
+backend/node_modules
+data
+*.sqlite
+*.sqlite-*
+.git
+.gitignore
+.env
+.env.*
+!.env.example
+scripts
+docker-compose*.yml
+DEPLOYMENT_PLAN.md
+README.md

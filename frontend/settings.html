@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ChronoLedger — Settings &amp; Data Editor</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body data-page="settings">
+  <div class="container">
+    <header class="site-header">
+      <a href="/index.html" class="brand">
+        <span class="brand-mark"></span>
+        <span>ChronoLedger</span>
+      </a>
+      <nav class="nav-links">
+        <a href="/index.html" class="nav-link">Weekly</a>
+        <a href="/month.html" class="nav-link">Monthly</a>
+        <a href="/settings.html" class="nav-link active">Settings</a>
+      </nav>
+    </header>
+
+    <!-- Project Settings Form -->
+    <section class="section">
+      <div class="section-header">
+        <h2 id="project-form-heading" class="section-title">Project Settings</h2>
+      </div>
+      <div class="card">
+        <form id="project-form">
+          <input type="hidden" id="project-id" value="" />
+          <div class="form-grid">
+            <div class="form-group">
+              <label for="project-name">Project Name *</label>
+              <input type="text" id="project-name" required placeholder="e.g., Core Platform" />
+            </div>
+            <div class="form-group">
+              <label>Default Weekly Goal *</label>
+              <div class="goal-inputs">
+                <div class="unit-field">
+                  <input type="number" id="project-goal-hours" min="0" max="168" value="10" required />
+                  <span class="unit-label">hrs</span>
+                </div>
+                <div class="unit-field">
+                  <input type="number" id="project-goal-mins" min="0" max="59" value="0" required />
+                  <span class="unit-label">min</span>
+                </div>
+              </div>
+            </div>
+            <div class="form-group">
+              <label for="project-color">Project Color</label>
+              <div style="display: flex; align-items: center; gap: 0.65rem;">
+                <input type="color" id="project-color" value="#3b82f6" />
+                <button type="button" id="random-color-btn" class="btn btn-secondary btn-sm">Randomize</button>
+              </div>
+            </div>
+          </div>
+          <div class="form-actions">
+            <button type="button" id="cancel-project-edit-btn" class="btn btn-secondary" style="display: none;">Cancel Edit</button>
+            <button type="submit" id="save-project-btn" class="btn btn-primary">Create Project</button>
+          </div>
+          <div id="project-status" class="status-msg" role="status"></div>
+        </form>
+
+        <div id="settings-projects-list" class="settings-projects-list"></div>
+      </div>
+    </section>
+
+    <!-- Database Table View (time_entries) -->
+    <section class="section">
+      <div class="section-header">
+        <h2 class="section-title">Database Entries (time_entries)</h2>
+        <span id="entries-count-label" class="period-subtitle"></span>
+      </div>
+      <div id="entries-table-status" class="status-msg" role="status" style="margin-bottom: 0.75rem;"></div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Project</th>
+              <th>Start Time</th>
+              <th>End Time</th>
+              <th>Duration</th>
+              <th>Notes</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="settings-entries-body">
+            <tr>
+              <td colspan="7" class="empty-state">Loading database entries...</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

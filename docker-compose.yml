@@ -1,0 +1,14 @@
+services:
+  chrono-tracker:
+    build: .
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - chrono-data:/usr/src/app/data
+    environment:
+      - NODE_ENV=production
+      - DB_PATH=/usr/src/app/data/chrono.sqlite
+    restart: unless-stopped
+
+volumes:
+  chrono-data:

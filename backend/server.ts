@@ -1,12 +1,42 @@
-const crypto = require('crypto');
-const path = require('path');
-const express = require('express');
-const dbLayer = require('./database');
+import crypto, { type JsonWebKey, type KeyObject } from 'crypto';
+import path from 'path';
+import express, { type NextFunction, type Request, type Response } from 'express';
+import * as dbLayer from './database';
+import type { ProjectWithCurrentWeek, UpdateProjectInput } from '../shared/types';
+
+export interface CloudflareJwtHeader {
+  alg?: string;
+  kid?: string;
+  typ?: string;
+}
+
+export interface CloudflareJwtPayload {
+  iss?: string;
+  aud?: string | string[];
+  exp?: number;
+  nbf?: number;
+  sub?: string;
+  email?: string;
+  [key: string]: unknown;
+}
+
+interface CloudflareCertsResponse {
+  keys?: Array<JsonWebKey & { kid?: string; kty?: string }>;
+  public_certs?: Array<{ kid?: string; cert?: string }>;
+}
+
+declare global {
+  namespace Express {
+    interface Request {
+      cfAccessClaims?: CloudflareJwtPayload;
+    }
+  }
+}
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
 
-function normalizeTeamDomain(raw) {
+function normalizeTeamDomain(raw: string | undefined): string {
   if (!raw || typeof raw !== 'string') return '';
   let domain = raw.trim().replace(/^https?:\/\//i, '').replace(/\/+$/, '');
   if (domain && !domain.includes('.')) {
@@ -28,12 +58,12 @@ const CF_CERTS_URL = CF_AUTH_ENABLED ? `${CF_ISSUER}/cdn-cgi/access/certs` : '';
 const CF_CACHE_TTL_MS = 60 * 60 * 1000; // 1 hour
 const CF_MIN_REFRESH_INTERVAL_MS = 60 * 1000; // 1 minute anti-flood on unknown kid
 
-let cachedKeysByKid = new Map();
+let cachedKeysByKid = new Map<string, KeyObject>();
 let cacheExpiresAt = 0;
 let lastRefreshAt = 0;
-let inflightKeyFetch = null;
+let inflightKeyFetch: Promise<Map<string, KeyObject>> | null = null;
 
-async function fetchCloudflarePublicKeys(forceRefresh = false) {
+async function fetchCloudflarePublicKeys(forceRefresh = false): Promise<Map<string, KeyObject>> {
   const now = Date.now();
   if (!forceRefresh && cachedKeysByKid.size > 0 && now < cacheExpiresAt) {
     return cachedKeysByKid;
@@ -53,8 +83,8 @@ async function fetchCloudflarePublicKeys(forceRefresh = false) {
     if (!res.ok) {
       throw new Error(`Failed to fetch Cloudflare Access certs (${res.status})`);
     }
-    const body = await res.json();
-    const nextMap = new Map();
+    const body = (await res.json()) as CloudflareCertsResponse;
+    const nextMap = new Map<string, KeyObject>();
 
     if (Array.isArray(body.keys)) {
       for (const jwk of body.keys) {
@@ -87,21 +117,21 @@ async function fetchCloudflarePublicKeys(forceRefresh = false) {
   }
 }
 
-function decodeJwtSegment(segment) {
+function decodeJwtSegment<T>(segment: string): T {
   const json = Buffer.from(segment, 'base64url').toString('utf8');
-  return JSON.parse(json);
+  return JSON.parse(json) as T;
 }
 
-async function verifyCloudflareJwt(token) {
+async function verifyCloudflareJwt(token: string | undefined): Promise<CloudflareJwtPayload | null> {
   if (!token || typeof token !== 'string') return null;
   const parts = token.split('.');
   if (parts.length !== 3 || !parts[0] || !parts[1] || !parts[2]) return null;
 
-  let header;
-  let payload;
+  let header: CloudflareJwtHeader;
+  let payload: CloudflareJwtPayload;
   try {
-    header = decodeJwtSegment(parts[0]);
-    payload = decodeJwtSegment(parts[1]);
+    header = decodeJwtSegment<CloudflareJwtHeader>(parts[0]);
+    payload = decodeJwtSegment<CloudflareJwtPayload>(parts[1]);
   } catch {
     return null;
   }
@@ -146,25 +176,39 @@ async function verifyCloudflareJwt(token) {
   return valid ? payload : null;
 }
 
+function sendRouteError(res: Response, err: unknown): void {
+  if (err instanceof dbLayer.HttpError) {
+    res.status(err.status).json({ error: err.message });
+    return;
+  }
+  const status = typeof (err as { status?: unknown })?.status === 'number'
+    ? (err as { status: number }).status
+    : 500;
+  const message = err instanceof Error && err.message ? err.message : 'Internal server error';
+  res.status(status).json({ error: message });
+}
+
 // Internal healthcheck endpoint (before auth middleware for Docker healthchecks)
-app.get('/healthz', (req, res) => {
+app.get('/healthz', (_req: Request, res: Response) => {
   res.json({ ok: true });
 });
 
 if (CF_AUTH_ENABLED) {
   console.log(`Cloudflare Access JWT verification enabled (issuer: ${CF_ISSUER})`);
-  app.use(async (req, res, next) => {
+  app.use(async (req: Request, res: Response, next: NextFunction) => {
     try {
       const token = req.get('Cf-Access-Jwt-Assertion');
       const claims = await verifyCloudflareJwt(token);
       if (!claims) {
-        return res.status(401).json({ error: 'Unauthorized' });
+        res.status(401).json({ error: 'Unauthorized' });
+        return;
       }
       req.cfAccessClaims = claims;
-      return next();
+      next();
     } catch (err) {
-      console.error('Cloudflare Access verification error:', err.message);
-      return res.status(401).json({ error: 'Unauthorized' });
+      const msg = err instanceof Error ? err.message : String(err);
+      console.error('Cloudflare Access verification error:', msg);
+      res.status(401).json({ error: 'Unauthorized' });
     }
   });
 } else {
@@ -174,7 +218,7 @@ if (CF_AUTH_ENABLED) {
 app.use(express.json());
 
 // Validate hex color (#RGB or #RRGGBB)
-function normalizeColor(color) {
+function normalizeColor(color: unknown): string | null {
   if (typeof color !== 'string') return '#3b82f6';
   const trimmed = color.trim();
   if (/^#[0-9a-fA-F]{6}$/.test(trimmed)) return trimmed.toLowerCase();
@@ -188,40 +232,43 @@ function normalizeColor(color) {
 }
 
 // 1. GET /api/projects
-app.get('/api/projects', (req, res) => {
+app.get('/api/projects', (req: Request, res: Response) => {
   try {
     const clientNow = req.get('X-Client-Now');
     const includeInactive = req.query.include_inactive === '1' || req.query.all === 'true';
     const result = dbLayer.getProjectsWithCurrentLedger(clientNow, includeInactive);
-    const projects = result.projects.map((p) => ({
+    const projects: ProjectWithCurrentWeek[] = result.projects.map((p) => ({
       ...p,
       current_year: result.current_week.year,
       current_week: result.current_week.week
     }));
     res.json(projects);
   } catch (err) {
-    res.status(err.status || 500).json({ error: err.message || 'Internal server error' });
+    sendRouteError(res, err);
   }
 });
 
 // 5a. POST /api/projects
-app.post('/api/projects', (req, res) => {
+app.post('/api/projects', (req: Request, res: Response) => {
   try {
     const clientNow = req.get('X-Client-Now');
-    const { name, default_weekly_goal_minutes, color, is_active } = req.body || {};
+    const { name, default_weekly_goal_minutes, color, is_active } = (req.body ?? {}) as Record<string, unknown>;
 
     if (!name || typeof name !== 'string' || !name.trim()) {
-      return res.status(400).json({ error: 'Project name is required' });
+      res.status(400).json({ error: 'Project name is required' });
+      return;
     }
 
     const goalMinutes = Number(default_weekly_goal_minutes);
     if (!Number.isInteger(goalMinutes) || goalMinutes < 0) {
-      return res.status(400).json({ error: 'default_weekly_goal_minutes must be a non-negative integer' });
+      res.status(400).json({ error: 'default_weekly_goal_minutes must be a non-negative integer' });
+      return;
     }
 
     const normalizedColor = color ? normalizeColor(color) : '#3b82f6';
     if (!normalizedColor) {
-      return res.status(400).json({ error: 'Invalid hex color format (expected #RRGGBB)' });
+      res.status(400).json({ error: 'Invalid hex color format (expected #RRGGBB)' });
+      return;
     }
 
     const created = dbLayer.createProject(
@@ -236,25 +283,28 @@ app.post('/api/projects', (req, res) => {
 
     res.status(201).json(created);
   } catch (err) {
-    res.status(err.status || 500).json({ error: err.message || 'Internal server error' });
+    sendRouteError(res, err);
   }
 });
 
 // 5b. PUT /api/projects and PUT /api/projects/:id
-function handleUpdateProject(req, res) {
+function handleUpdateProject(req: Request, res: Response): void {
   try {
     const clientNow = req.get('X-Client-Now');
-    const id = Number(req.params.id || (req.body && req.body.id));
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const id = Number(req.params.id || body.id);
     if (!Number.isInteger(id) || id <= 0) {
-      return res.status(400).json({ error: 'Valid project id is required' });
+      res.status(400).json({ error: 'Valid project id is required' });
+      return;
     }
 
-    const { name, default_weekly_goal_minutes, color, is_active } = req.body || {};
-    const payload = {};
+    const { name, default_weekly_goal_minutes, color, is_active } = body;
+    const payload: UpdateProjectInput = {};
 
     if (name !== undefined) {
       if (typeof name !== 'string' || !name.trim()) {
-        return res.status(400).json({ error: 'Project name cannot be empty' });
+        res.status(400).json({ error: 'Project name cannot be empty' });
+        return;
       }
       payload.name = name.trim();
     }
@@ -262,7 +312,8 @@ function handleUpdateProject(req, res) {
     if (default_weekly_goal_minutes !== undefined) {
       const goalMinutes = Number(default_weekly_goal_minutes);
       if (!Number.isInteger(goalMinutes) || goalMinutes < 0) {
-        return res.status(400).json({ error: 'default_weekly_goal_minutes must be a non-negative integer' });
+        res.status(400).json({ error: 'default_weekly_goal_minutes must be a non-negative integer' });
+        return;
       }
       payload.default_weekly_goal_minutes = goalMinutes;
     }
@@ -270,7 +321,8 @@ function handleUpdateProject(req, res) {
     if (color !== undefined) {
       const normalizedColor = normalizeColor(color);
       if (!normalizedColor) {
-        return res.status(400).json({ error: 'Invalid hex color format (expected #RRGGBB)' });
+        res.status(400).json({ error: 'Invalid hex color format (expected #RRGGBB)' });
+        return;
       }
       payload.color = normalizedColor;
     }
@@ -281,12 +333,13 @@ function handleUpdateProject(req, res) {
 
     const updated = dbLayer.updateProject(id, payload, clientNow);
     if (!updated) {
-      return res.status(404).json({ error: 'Project not found' });
+      res.status(404).json({ error: 'Project not found' });
+      return;
     }
 
     res.json(updated);
   } catch (err) {
-    res.status(err.status || 500).json({ error: err.message || 'Internal server error' });
+    sendRouteError(res, err);
   }
 }
 
@@ -294,92 +347,98 @@ app.put('/api/projects/:id', handleUpdateProject);
 app.put('/api/projects', handleUpdateProject);
 
 // GET /api/entries (for Settings Database Table View)
-app.get('/api/entries', (req, res) => {
+app.get('/api/entries', (_req: Request, res: Response) => {
   try {
     const entries = dbLayer.getAllTimeEntries();
     res.json(entries);
   } catch (err) {
-    res.status(err.status || 500).json({ error: err.message || 'Internal server error' });
+    sendRouteError(res, err);
   }
 });
 
 // 2. POST /api/entries
-app.post('/api/entries', (req, res) => {
+app.post('/api/entries', (req: Request, res: Response) => {
   try {
     const clientNow = req.get('X-Client-Now');
-    const { project_id, start_time, end_time, notes } = req.body || {};
+    const { project_id, start_time, end_time, notes } = (req.body ?? {}) as Record<string, unknown>;
 
     const projectId = Number(project_id);
     if (!Number.isInteger(projectId) || projectId <= 0) {
-      return res.status(400).json({ error: 'Valid project_id is required' });
+      res.status(400).json({ error: 'Valid project_id is required' });
+      return;
     }
     if (!start_time || typeof start_time !== 'string' || !start_time.trim()) {
-      return res.status(400).json({ error: 'start_time is required' });
+      res.status(400).json({ error: 'start_time is required' });
+      return;
     }
 
     const created = dbLayer.createTimeEntry(
       {
         project_id: projectId,
         start_time,
-        end_time,
-        notes
+        end_time: typeof end_time === 'string' ? end_time : undefined,
+        notes: notes !== undefined && notes !== null ? String(notes) : undefined
       },
       clientNow
     );
 
     res.status(201).json(created);
   } catch (err) {
-    res.status(err.status || 500).json({ error: err.message || 'Internal server error' });
+    sendRouteError(res, err);
   }
 });
 
 // 6a. PUT /api/entries/:id
-app.put('/api/entries/:id', (req, res) => {
+app.put('/api/entries/:id', (req: Request, res: Response) => {
   try {
     const id = Number(req.params.id);
     if (!Number.isInteger(id) || id <= 0) {
-      return res.status(400).json({ error: 'Valid entry id is required' });
+      res.status(400).json({ error: 'Valid entry id is required' });
+      return;
     }
 
-    const { project_id, start_time, end_time, notes } = req.body || {};
+    const { project_id, start_time, end_time, notes } = (req.body ?? {}) as Record<string, unknown>;
     const updated = dbLayer.updateTimeEntry(id, {
-      project_id,
-      start_time,
-      end_time,
-      notes
+      project_id: project_id !== undefined ? Number(project_id) : undefined,
+      start_time: start_time !== undefined ? String(start_time) : undefined,
+      end_time: end_time !== undefined ? String(end_time) : undefined,
+      notes: notes !== undefined ? String(notes ?? '') : undefined
     });
 
     if (!updated) {
-      return res.status(404).json({ error: 'Time entry not found' });
+      res.status(404).json({ error: 'Time entry not found' });
+      return;
     }
 
     res.json(updated);
   } catch (err) {
-    res.status(err.status || 500).json({ error: err.message || 'Internal server error' });
+    sendRouteError(res, err);
   }
 });
 
 // 6b. DELETE /api/entries/:id
-app.delete('/api/entries/:id', (req, res) => {
+app.delete('/api/entries/:id', (req: Request, res: Response) => {
   try {
     const id = Number(req.params.id);
     if (!Number.isInteger(id) || id <= 0) {
-      return res.status(400).json({ error: 'Valid entry id is required' });
+      res.status(400).json({ error: 'Valid entry id is required' });
+      return;
     }
 
     const deleted = dbLayer.deleteTimeEntry(id);
     if (!deleted) {
-      return res.status(404).json({ error: 'Time entry not found' });
+      res.status(404).json({ error: 'Time entry not found' });
+      return;
     }
 
     res.json({ success: true, id });
   } catch (err) {
-    res.status(err.status || 500).json({ error: err.message || 'Internal server error' });
+    sendRouteError(res, err);
   }
 });
 
 // 3. GET /api/week/:year/:week
-app.get('/api/week/:year/:week', (req, res) => {
+app.get('/api/week/:year/:week', (req: Request, res: Response) => {
   try {
     const clientNow = req.get('X-Client-Now');
     const year = Number(req.params.year);
@@ -387,49 +446,54 @@ app.get('/api/week/:year/:week', (req, res) => {
 
     const data = dbLayer.getWeeklyData(year, week, clientNow);
     if (!data) {
-      return res.status(400).json({ error: 'Invalid year or week number' });
+      res.status(400).json({ error: 'Invalid year or week number' });
+      return;
     }
 
     res.json(data);
   } catch (err) {
-    res.status(err.status || 500).json({ error: err.message || 'Internal server error' });
+    sendRouteError(res, err);
   }
 });
 
 // 4. GET /api/month/:year/:month
-app.get('/api/month/:year/:month', (req, res) => {
+app.get('/api/month/:year/:month', (req: Request, res: Response) => {
   try {
     const year = Number(req.params.year);
     const month = Number(req.params.month);
 
     const data = dbLayer.getMonthlyData(year, month);
     if (!data) {
-      return res.status(400).json({ error: 'Invalid year or month' });
+      res.status(400).json({ error: 'Invalid year or month' });
+      return;
     }
 
     res.json(data);
   } catch (err) {
-    res.status(err.status || 500).json({ error: err.message || 'Internal server error' });
+    sendRouteError(res, err);
   }
 });
 
-// Serve static frontend files
-const frontendDir = path.join(__dirname, '..', 'frontend');
-app.use(express.static(frontendDir));
+// Serve compiled frontend JS from dist/frontend and static HTML/CSS from frontend
+const frontendDistDir = path.join(dbLayer.projectRoot, 'dist', 'frontend');
+const frontendStaticDir = path.join(dbLayer.projectRoot, 'frontend');
 
-app.get('/month', (req, res) => {
-  res.sendFile(path.join(frontendDir, 'month.html'));
+app.use(express.static(frontendDistDir));
+app.use(express.static(frontendStaticDir));
+
+app.get('/month', (_req: Request, res: Response) => {
+  res.sendFile(path.join(frontendStaticDir, 'month.html'));
 });
 
-app.get('/settings', (req, res) => {
-  res.sendFile(path.join(frontendDir, 'settings.html'));
+app.get('/settings', (_req: Request, res: Response) => {
+  res.sendFile(path.join(frontendStaticDir, 'settings.html'));
 });
 
 const server = app.listen(PORT, '0.0.0.0', () => {
   console.log(`ChronoLedger server listening on http://0.0.0.0:${PORT}`);
 });
 
-function shutdown() {
+function shutdown(): void {
   server.close(() => {
     dbLayer.db.close();
     process.exit(0);

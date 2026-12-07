@@ -19,5 +19,5 @@ Instead of resetting your progress to zero every Sunday, ChronoLedger acts like 
 - **5-Minute Granularity Logging:** Custom calendar + 5-minute time picker (`Start Time` and optional `End Time`, defaulting to *now* rounded to the nearest 5 minutes). Entries crossing midnight or week boundaries are handled cleanly using naive local timestamps (no timezone-shift surprises).
 - **Monthly View (`/month`):** Calendar/daily breakdown and per-project totals for any month.
 - **Settings & Raw Entry Editor (`/settings`):** Create, recolor, pause/archive, or adjust weekly goals for projects (preserving historical weekly snapshots in `weekly_goals`), plus inline editing and deletion of logged time entries.
-- **Tiny Footprint:** Single Node.js process (`Express` + `better-sqlite3` in WAL mode) serving static vanilla HTML/CSS/JS with zero frontend build step.
+- **Tiny Footprint:** Single Node.js process (`Express` + `better-sqlite3` in WAL mode) written end-to-end in TypeScript, serving static HTML/CSS and compiled browser ES modules with zero frontend bundler.
 - **Optional Cloudflare Access JWT Auth:** Built-in, zero-dependency RS256 verification of `Cf-Access-Jwt-Assertion` headers when deployed behind Cloudflare Zero Trust (automatically disabled in local dev).

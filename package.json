@@ -2,12 +2,23 @@
   "name": "chrono-ledger",
   "version": "1.0.0",
   "description": "ChronoLedger - Lightweight time tracker with weekly goals and infinite carryover",
-  "main": "backend/server.js",
+  "main": "dist/backend/server.js",
   "scripts": {
-    "start": "node backend/server.js"
+    "build": "npm run build:backend && npm run build:frontend",
+    "build:backend": "tsc -p tsconfig.backend.json",
+    "build:frontend": "tsc -p tsconfig.frontend.json",
+    "typecheck": "tsc -p tsconfig.backend.json --noEmit && tsc -p tsconfig.frontend.json --noEmit",
+    "start": "node dist/backend/server.js",
+    "dev": "npm run build && npm start"
   },
   "dependencies": {
-    "better-sqlite3": "^9.6.0",
+    "better-sqlite3": "^12.11.1",
     "express": "^4.21.2"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^9.6.0",
+    "@types/express": "^4.17.25",
+    "@types/node": "^22.20.7",
+    "typescript": "^5.9.3"
   }
 }
